@@ -123,6 +123,8 @@ th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: c
 thead th { background: var(--surface); font-weight: 600; vertical-align: bottom; position: sticky; top: 0; z-index: 3; box-shadow: 0 1px 0 var(--line); }
 th.prod, td.prod { text-align: right; position: sticky; right: 0; background: var(--surface); z-index: 2; min-width: 170px; border-left: 1px solid var(--line); }
 thead th.prod { z-index: 4; }
+.wtog { display: block; margin: 4px auto 0; font: inherit; font-size: 11px; font-weight: 600; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); cursor: pointer; }
+.wtog[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .allbtns { display: flex; gap: 6px; margin-top: 4px; }
 .allbtns button { font: inherit; font-size: 11px; font-weight: 600; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; cursor: pointer; }
 .allbtns button:disabled { opacity: .4; cursor: default; }
@@ -367,7 +369,7 @@ tr.sub td { background: var(--bg); }
   /* ---------- State ---------- */
   /* groups: product id -> group id. Products in one group are alternatives to each other,
      and only the cheapest of them in each store counts towards that store's basket total. */
-  var state = { city: '', basket: [], groups: {}, names: {}, pins: {}, off: {}, qty: {}, heads: {}, gt: {}, fold: {}, hideOff: false };   // off: rows hidden from the total (group id as 'g:'+id, or product id)   // pins: group id -> store id -> the product chosen by hand for that store   // names: id -> {n, s} of basket items, so an item missing from newer data is not lost silently
+  var state = { city: '', basket: [], groups: {}, names: {}, pins: {}, off: {}, qty: {}, cnt: {}, heads: {}, gt: {}, fold: {}, hideOff: false };   // off: rows hidden from the total (group id as 'g:'+id, or product id)   // pins: group id -> store id -> the product chosen by hand for that store   // names: id -> {n, s} of basket items, so an item missing from newer data is not lost silently
   var lastUnits = [];     // the rows of the table as last drawn, for moving them
   var printData = [];
   var lostOpen = false;   // the list of items missing from the data stays folded until the header is tapped
@@ -397,6 +399,7 @@ tr.sub td { background: var(--bg); }
     Object.keys(state.groups).forEach(function (id) { if (n[state.groups[id]] < 2) delete state.groups[id]; });
     Object.keys(state.off).forEach(function (t) { if (!tokenAlive(t)) delete state.off[t]; });
     Object.keys(state.qty).forEach(function (t) { if (!tokenAlive(t)) delete state.qty[t]; });
+    Object.keys(state.cnt).forEach(function (t) { if (!tokenAlive(t)) delete state.cnt[t]; });
     Object.keys(state.heads).forEach(function (h) { if (state.basket.indexOf(h) === -1) delete state.heads[h]; });
     var liveG = {}; Object.keys(state.groups).forEach(function (id) { liveG[state.groups[id]] = 1; });
     Object.keys(state.gt).forEach(function (g) { if (!liveG[g]) delete state.gt[g]; });
@@ -417,7 +420,7 @@ tr.sub td { background: var(--bg); }
     state.pins = {};
     state.off = {};
     state.hideOff = false;
-    state.qty = {};
+    state.qty = {}; state.cnt = {};
     state.heads = {}; state.gt = {};
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) {}
@@ -447,6 +450,7 @@ tr.sub td { background: var(--bg); }
     if (saved.off && typeof saved.off === 'object') Object.keys(saved.off).forEach(function (t) { if (saved.off[t]) state.off[t] = 1; });
     state.hideOff = !!saved.hideOff;
     if (saved.fold && typeof saved.fold === 'object') Object.keys(saved.fold).forEach(function (h) { if (isHead(h) && saved.fold[h]) state.fold[h] = 1; });
+    if (saved.cnt && typeof saved.cnt === 'object') Object.keys(saved.cnt).forEach(function (t) { if (saved.cnt[t]) state.cnt[t] = 1; });
     if (saved.gt && typeof saved.gt === 'object') Object.keys(saved.gt).forEach(function (g) { if (typeof saved.gt[g] === 'string' && saved.gt[g]) state.gt[g] = saved.gt[g].slice(0, 80); });
     if (saved.heads && typeof saved.heads === 'object') Object.keys(saved.heads).forEach(function (h) { if (isHead(h) && typeof saved.heads[h] === 'string') state.heads[h] = saved.heads[h].slice(0, 80); });
     if (saved.qty && typeof saved.qty === 'object') Object.keys(saved.qty).forEach(function (t) { var n = cleanQty(saved.qty[t]); if (n !== 1) state.qty[t] = n; });
@@ -482,6 +486,7 @@ tr.sub td { background: var(--bg); }
         if (state.groups[id]) { state.groups[hit[0]] = state.groups[id]; delete state.groups[id]; }
         if (state.off[id]) { state.off[hit[0]] = 1; delete state.off[id]; }
         if (state.qty[id]) { state.qty[hit[0]] = state.qty[id]; delete state.qty[id]; }
+        if (state.cnt[id]) { state.cnt[hit[0]] = 1; delete state.cnt[id]; }
         Object.keys(state.pins).forEach(function (g) { Object.keys(state.pins[g]).forEach(function (sid) { if (state.pins[g][sid] === id) state.pins[g][sid] = hit[0]; }); });
         state.names[hit[0]] = nm; delete state.names[id];
       }
@@ -495,7 +500,7 @@ tr.sub td { background: var(--bg); }
     Object.keys(state.names).forEach(function (id) { if (state.basket.indexOf(id) === -1) delete state.names[id]; });
     cleanGroups();
     cleanGroups();
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ city: state.city, basket: state.basket, groups: state.groups, names: state.names, pins: state.pins, off: state.off, qty: state.qty, heads: state.heads, gt: state.gt, fold: state.fold, hideOff: state.hideOff })); }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ city: state.city, basket: state.basket, groups: state.groups, names: state.names, pins: state.pins, off: state.off, qty: state.qty, cnt: state.cnt, heads: state.heads, gt: state.gt, fold: state.fold, hideOff: state.hideOff })); }
     catch (e) { dbg('SAVE FAILED: ' + e); try { toast('לא ניתן לשמור את הסל בדפדפן'); } catch (e2) {} return; }
     dbg('save: city=' + state.city + ' basket=' + state.basket.length + ' groups=' + Object.keys(state.groups).length);
   }
@@ -563,6 +568,9 @@ tr.sub td { background: var(--bg); }
     var o = { v: 2, c: state.city, b: state.basket };
     if (offT.length) o.o = offT;
     if (Object.keys(qty).length) o.q = qty;
+    var cntT = [];
+    Object.keys(state.cnt).forEach(function (t) { var k = tk(t); if (k !== null) cntT.push(k); });
+    if (cntT.length) o.u = cntT;
     if (state.hideOff && offT.length) o.h = 1;
     var ht = {};
     state.basket.forEach(function (id, i) { if (isHead(id)) ht[i] = state.heads[id] || ''; });
@@ -644,7 +652,7 @@ tr.sub td { background: var(--bg); }
       if (v2 && o.t && typeof o.t === 'object') Object.keys(o.t).forEach(function (k) { var id = inc.basket[+k]; if (isHead(id) && typeof o.t[k] === 'string') inc.heads[id] = o.t[k].slice(0, 80); });
       inc.gt = {};
       if (v2 && o.gt && typeof o.gt === 'object') Object.keys(o.gt).forEach(function (k) { if (typeof o.gt[k] === 'string' && o.gt[k]) inc.gt['g' + String(k).slice(0, 20)] = o.gt[k].slice(0, 80); });
-      inc.off = []; inc.qty = []; inc.hide = false;
+      inc.off = []; inc.qty = []; inc.cnt = []; inc.hide = false;
       if (v2) {
         var tokOf = function (k) {
           if (typeof k === 'string' && /^g\d+$/.test(k)) return { g: k };
@@ -652,13 +660,14 @@ tr.sub td { background: var(--bg); }
         };
         (Array.isArray(o.o) ? o.o : []).forEach(function (k) { var t = tokOf(k); if (t) inc.off.push(t); });
         if (o.q && typeof o.q === 'object') Object.keys(o.q).forEach(function (k) { var t = tokOf(k), n = cleanQty(o.q[k]); if (t && n !== 1) { t.q = n; inc.qty.push(t); } });
+        (Array.isArray(o.u) ? o.u : []).forEach(function (k) { var t = tokOf(k); if (t) inc.cnt.push(t); });
         inc.hide = o.h === 1;
       }
       return inc.basket.length ? inc : null;
     }).catch(function () { return null; });
   }
   function applyIncoming(inc, mode) {
-    if (mode === 'replace') { state.basket = []; state.groups = {}; state.names = {}; state.pins = {}; state.off = {}; state.qty = {}; state.heads = {}; state.gt = {}; state.fold = {}; state.hideOff = false; }
+    if (mode === 'replace') { state.basket = []; state.groups = {}; state.names = {}; state.pins = {}; state.off = {}; state.qty = {}; state.cnt = {}; state.heads = {}; state.gt = {}; state.fold = {}; state.hideOff = false; }
     var ns = 'i' + Date.now().toString(36);   // keeps imported group ids apart from this device's own
     var rename = function (g) { return ns + g; };
     inc.basket.forEach(function (id) { if (state.basket.indexOf(id) === -1 && state.basket.length < MAX_BASKET) state.basket.push(id); });
@@ -670,6 +679,7 @@ tr.sub td { background: var(--bg); }
     var tokName = function (t) { return t.g ? 'g:' + rename(t.g) : t.id; };
     (inc.off || []).forEach(function (t) { state.off[tokName(t)] = 1; });
     (inc.qty || []).forEach(function (t) { state.qty[tokName(t)] = t.q; });
+    (inc.cnt || []).forEach(function (t) { state.cnt[tokName(t)] = 1; });
     if (mode === 'replace') state.hideOff = !!inc.hide;
     if (mode === 'replace' && liveIndex.cities.some(function (c) { return c.name === inc.city; })) state.city = inc.city;
   }
@@ -871,9 +881,9 @@ tr.sub td { background: var(--bg); }
       }
     });
     units.forEach(function (u) { u.ids.forEach(function (id) { rows.push(id); }); });
-    /* items sold by weight are priced per kg: the quantity counts pieces (10 tomatoes), so it never multiplies the price */
-    var qm = function (u, id) { var pp = id && productById(id); return pp && pp.w ? 1 : u.q; };
-    units.forEach(function (u) { u.tok = u.group ? 'g:' + u.group : u.ids[0]; u.off = !u.head && !!state.off[u.tok]; u.q = state.qty[u.tok] || 1; });
+    /* rows the person marked as counted by pieces (price stays per kg, e.g. 10 tomatoes): the quantity never multiplies the price */
+    var qm = function (u) { return u.cnt ? 1 : u.q; };
+    units.forEach(function (u) { u.tok = u.group ? 'g:' + u.group : u.ids[0]; u.cnt = !u.head && !!state.cnt[u.tok]; u.off = !u.head && !!state.off[u.tok]; u.q = state.qty[u.tok] || 1; });
     var prodUnits = units.filter(function (u) { return !u.head; });
     var activeUnits = prodUnits.filter(function (u) { return !u.off; }).length, offUnits = prodUnits.length - activeUnits;
     lastUnits = units;
@@ -900,7 +910,7 @@ tr.sub td { background: var(--bg); }
         var up = unitPrice(u, s);
         if (u.group) counted[u.group] = up;
         if (u.off) return;
-        if (up.price == null) missing++; else sum += up.price * qm(u, up.id);
+        if (up.price == null) missing++; else sum += up.price * qm(u);
       });
       var est = null;
       if (missing && activeUnits) {
@@ -915,7 +925,7 @@ tr.sub td { background: var(--bg); }
             if (o === s) return;
             var uo = unitPrice(u, o);
             if (uo.price == null) return;
-            var pr = uo.price * qm(u, uo.id);
+            var pr = uo.price * qm(u);
             tot += pr; n++; if (mn == null || pr < mn) mn = pr;
           });
           if (!n) { ok = false; return; }
@@ -938,7 +948,7 @@ tr.sub td { background: var(--bg); }
         var up = unitPrice(u, t.s), p = up.id && productById(up.id), p0 = productById(u.ids[0]);
         var nm = p ? p.name + (p.size ? ' ' + p.size : '') : p0.name;
         if (u.group && state.gt[u.group]) nm = state.gt[u.group] + (nm !== state.gt[u.group] ? ' (' + nm + ')' : '');
-        rowsP.push({ n: nm, q: u.q, unit: up.price, price: up.price == null ? null : up.price * qm(u, up.id), w: !!(p && p.w), many: u.ids.length > 1 ? u.ids.length : 0 });
+        rowsP.push({ n: nm, q: u.q, unit: up.price, price: up.price == null ? null : up.price * qm(u), w: !!u.cnt, many: u.ids.length > 1 ? u.ids.length : 0 });
       });
       return { label: t.s.chain.name + ' · ' + t.s.branch, chain: t.s.chain.name, branch: t.s.branch, rows: rowsP, sum: t.sum, missing: t.missing };
     });
@@ -967,15 +977,17 @@ tr.sub td { background: var(--bg); }
     }
 
     function qtyCell(tok, q) {
-      return '<td class="qty"><input type="number" class="qin" inputmode="decimal" min="0.01" max="999" step="any" value="' + q + '" data-q="' + esc(tok) + '" aria-label="כמות"></td>';
+      var on = !!state.cnt[tok];
+      return '<td class="qty"><input type="number" class="qin" inputmode="decimal" min="0.01" max="999" step="any" value="' + q + '" data-q="' + esc(tok) + '" aria-label="כמות">' +
+        '<button type="button" class="wtog" data-wtog="' + esc(tok) + '" aria-pressed="' + on + '" title="' + (on ? 'מחיר לק״ג: הכמות סופרת יחידות ואינה מכפילה את המחיר. לחיצה מבטלת' : 'סמן מוצר שנמכר לפי משקל: הכמות תספור יחידות (10 עגבניות) והמחיר יישאר מחיר לק״ג') + '">לק״ג</button></td>';
     }
     /* one row for a single product, or a member row inside an opened group */
-    function productRow(pid, g, asSub, mv, off, q) {
+    function productRow(pid, g, asSub, mv, off, q, cnt) {
       q = q || 1;
       var prices = stores.map(function (s) { return getPrice(pid, s); });
       var min = null;
       prices.forEach(function (pr) { if (pr != null && (min == null || pr < min)) min = pr; });
-      var p = productById(pid), qq = p.w ? 1 : q;
+      var p = productById(pid), qq = cnt ? 1 : q;
       var h = '<tr class="' + (g ? 'grp' : '') + (asSub ? ' sub' : '') + (off ? ' off' : '') + '"><td class="prod"><div class="pname">' + (asSub ? '' : (mv || '') + cbox(pid)) +
         '<span class="n">' + esc(p.name) + (p.w ? '<small class="wt">לפי משקל</small>' : '') + (eanOf(pid) ? '<small class="bc">' + eanOf(pid) + '</small>' : '') + '</span>' +
         '<span class="acts">' +
@@ -1000,7 +1012,7 @@ tr.sub td { background: var(--bg); }
           if (pr === min) cls += ' best';
           else if (i === 0 && pr - min >= 0.005) extra = '<span class="dx" dir="ltr" title="כמה יקר יותר מהמחיר הזול ביותר בשורה, בחנות אחרת">+' + fmt((pr - min) * qq) + '</span>';
         }
-        h += '<td class="' + cls + '"' + attr + '>' + fmt(pr * qq) + (qq !== 1 ? '<span class="each">' + fmt(pr) + ' ליח׳</span>' : '') + extra + '</td>';
+        h += '<td class="' + cls + '"' + attr + '>' + fmt(pr * qq) + (cnt && q !== 1 ? '<span class="each">מחיר לק״ג</span>' : (qq !== 1 ? '<span class="each">' + fmt(pr) + ' ליח׳</span>' : '')) + extra + '</td>';
       });
       return h + '</tr>';
     }
@@ -1021,12 +1033,12 @@ tr.sub td { background: var(--bg); }
       }
       if (folded) return;
       if (u.off && state.hideOff) return;
-      if (!u.group) { body += productRow(u.ids[0], null, false, mvHtml(ui), u.off, u.q); return; }
+      if (!u.group) { body += productRow(u.ids[0], null, false, mvHtml(ui), u.off, u.q, u.cnt); return; }
       /* merged group: one row, each store shows the cheapest variant it carries */
       var open = !!expanded[u.group];
       if (open) anyOpen = true;
       var ups = stores.map(function (s) { return unitPrice(u, s); });
-      var prices = ups.map(function (x) { return x.price == null ? null : x.price * qm(u, x.id); });
+      var prices = ups.map(function (x) { return x.price == null ? null : x.price * qm(u); });
       var min = null;
       prices.forEach(function (pr) { if (pr != null && (min == null || pr < min)) min = pr; });
       var p0 = productById(u.ids[0]);
@@ -1044,11 +1056,11 @@ tr.sub td { background: var(--bg); }
         else if (i === 0 && pr - min >= 0.005) extra = '<span class="dx" dir="ltr" title="כמה יקר יותר מהמחיר הזול ביותר בשורה, בחנות אחרת">+' + fmt(pr - min) + '</span>';
         var who = productById(ups[i].id);
         var desc = who ? '<span class="orig" title="' + esc(who.name) + '">' + esc(who.name) + (ups[i].pinned ? ' · ידני' : '') + '</span>' : '';
-        body += '<td class="' + cls + '">' + fmt(pr) + (u.q !== 1 && who && !who.w ? '<span class="each">' + fmt(ups[i].price) + ' ליח׳</span>' : '') + extra + desc + '</td>';
+        body += '<td class="' + cls + '">' + fmt(pr) + (u.q !== 1 ? (u.cnt ? '<span class="each">מחיר לק״ג</span>' : '<span class="each">' + fmt(ups[i].price) + ' ליח׳</span>') : '') + extra + desc + '</td>';
       });
       body += '</tr>';
       if (open) {
-        u.ids.forEach(function (id) { body += productRow(id, u.group, true, '', u.off, u.q); });
+        u.ids.forEach(function (id) { body += productRow(id, u.group, true, '', u.off, u.q, u.cnt); });
       }
     });
 
@@ -1115,7 +1127,7 @@ tr.sub td { background: var(--bg); }
     units.forEach(function (u) {
       if (u.head || u.off) return;
       var m = null;
-      stores.forEach(function (s) { var up = unitPrice(u, s); if (up.price != null) { var c = up.price * qm(u, up.id); if (m == null || c < m) m = c; } });
+      stores.forEach(function (s) { var up = unitPrice(u, s); if (up.price != null) { var c = up.price * qm(u); if (m == null || c < m) m = c; } });
       if (m == null) splitOk = false; else split += m;
     });
 
@@ -1473,7 +1485,7 @@ tr.sub td { background: var(--bg); }
     var fb = e.target.closest('[data-fold],[data-foldall],[data-unfoldall]');
     if (!fb) return;
     if (fb.hasAttribute('data-fold')) { var h = fb.getAttribute('data-fold'); if (state.fold[h]) delete state.fold[h]; else state.fold[h] = 1; }
-    else if (fb.hasAttribute('data-foldall')) state.basket.forEach(function (id) { if (isHead(id)) state.fold[id] = 1; });
+    else if (fb.hasAttribute('data-foldall')) { state.basket.forEach(function (id) { if (isHead(id)) state.fold[id] = 1; }); Object.keys(expanded).forEach(function (k) { delete expanded[k]; }); }   // also closes opened merged rows
     else state.fold = {};
     persist(); render();
   });
@@ -1506,6 +1518,8 @@ tr.sub td { background: var(--bg); }
     persist(); render();
   });
   host.addEventListener('click', function (e) {
+    var wt = e.target.closest('[data-wtog]');
+    if (wt) { var wtk = wt.getAttribute('data-wtog'); if (state.cnt[wtk]) delete state.cnt[wtk]; else state.cnt[wtk] = 1; persist(); render(); return; }
     var qr = e.target.closest('[data-qtyreset]');
     if (qr && !qr.disabled) { state.qty = {}; persist(); render(); return; }
     var ab = e.target.closest('[data-alloff],[data-allon]');
