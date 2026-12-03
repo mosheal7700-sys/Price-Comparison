@@ -871,6 +871,8 @@ tr.sub td { background: var(--bg); }
       }
     });
     units.forEach(function (u) { u.ids.forEach(function (id) { rows.push(id); }); });
+    /* items sold by weight are priced per kg: the quantity counts pieces (10 tomatoes), so it never multiplies the price */
+    var qm = function (u, id) { var pp = id && productById(id); return pp && pp.w ? 1 : u.q; };
     units.forEach(function (u) { u.tok = u.group ? 'g:' + u.group : u.ids[0]; u.off = !u.head && !!state.off[u.tok]; u.q = state.qty[u.tok] || 1; });
     var prodUnits = units.filter(function (u) { return !u.head; });
     var activeUnits = prodUnits.filter(function (u) { return !u.off; }).length, offUnits = prodUnits.length - activeUnits;
@@ -898,7 +900,7 @@ tr.sub td { background: var(--bg); }
         var up = unitPrice(u, s);
         if (u.group) counted[u.group] = up;
         if (u.off) return;
-        if (up.price == null) missing++; else sum += up.price * u.q;
+        if (up.price == null) missing++; else sum += up.price * qm(u, up.id);
       });
       var est = null;
       if (missing && activeUnits) {
@@ -911,12 +913,13 @@ tr.sub td { background: var(--bg); }
           var mn = null, tot = 0, n = 0;
           stores.forEach(function (o) {
             if (o === s) return;
-            var pr = unitPrice(u, o).price;
-            if (pr == null) return;
+            var uo = unitPrice(u, o);
+            if (uo.price == null) return;
+            var pr = uo.price * qm(u, uo.id);
             tot += pr; n++; if (mn == null || pr < mn) mn = pr;
           });
           if (!n) { ok = false; return; }
-          lo += mn * u.q; hi += (tot / n) * u.q;
+          lo += mn; hi += tot / n;
         });
         if (ok && missing <= nAct * 0.25) est = { lo: lo, hi: hi };   // more than a quarter missing: too unreliable to estimate
       }
@@ -935,12 +938,12 @@ tr.sub td { background: var(--bg); }
         var up = unitPrice(u, t.s), p = up.id && productById(up.id), p0 = productById(u.ids[0]);
         var nm = p ? p.name + (p.size ? ' ' + p.size : '') : p0.name;
         if (u.group && state.gt[u.group]) nm = state.gt[u.group] + (nm !== state.gt[u.group] ? ' (' + nm + ')' : '');
-        rowsP.push({ n: nm, q: u.q, unit: up.price, price: up.price == null ? null : up.price * u.q, w: !!(p && p.w), many: u.ids.length > 1 ? u.ids.length : 0 });
+        rowsP.push({ n: nm, q: u.q, unit: up.price, price: up.price == null ? null : up.price * qm(u, up.id), w: !!(p && p.w), many: u.ids.length > 1 ? u.ids.length : 0 });
       });
       return { label: t.s.chain.name + ' · ' + t.s.branch, chain: t.s.chain.name, branch: t.s.branch, rows: rowsP, sum: t.sum, missing: t.missing };
     });
 
-    var head = '<th class="prod" scope="col">מוצר' + (prodUnits.length ? '<div class="allbtns"><button type="button" data-alloff="1"' + (activeUnits ? '' : ' disabled') + ' title="הסר את כל הרשימה מהסיכום, ואז החזר רק פריטים נבחרים">הסתר הכל</button><button type="button" data-allon="1"' + (offUnits ? '' : ' disabled') + ' title="החזר את כל הרשימה לסיכום">החזר הכל</button>' + (units.some(function (u) { return u.head; }) ? '<button type="button" data-foldall="1" title="כווץ את כל הקבוצות לכותרות בלבד">כווץ קבוצות</button><button type="button" data-unfoldall="1"' + (Object.keys(state.fold).length ? '' : ' disabled') + ' title="פתח את כל הקבוצות">פתח קבוצות</button>' : '') + '</div>' : '') + '</th><th class="qty" scope="col">כמות</th>';
+    var head = '<th class="prod" scope="col">מוצר' + (prodUnits.length ? '<div class="allbtns"><button type="button" data-alloff="1"' + (activeUnits ? '' : ' disabled') + ' title="הסר את כל הרשימה מהסיכום, ואז החזר רק פריטים נבחרים">הסתר הכל</button><button type="button" data-allon="1"' + (offUnits ? '' : ' disabled') + ' title="החזר את כל הרשימה לסיכום">החזר הכל</button>' + (units.some(function (u) { return u.head; }) ? '<button type="button" data-foldall="1" title="כווץ את כל הקבוצות לכותרות בלבד">כווץ קבוצות</button><button type="button" data-unfoldall="1"' + (Object.keys(state.fold).length ? '' : ' disabled') + ' title="פתח את כל הקבוצות">פתח קבוצות</button>' : '') + '</div>' : '') + '</th><th class="qty" scope="col">כמות' + (prodUnits.length ? '<div class="allbtns"><button type="button" data-qtyreset="1"' + (Object.keys(state.qty).length ? '' : ' disabled') + ' title="החזר את כל הכמויות ל־1">איפוס</button></div>' : '') + '</th>';
     stores.forEach(function (s) {
       head += '<th scope="col"><div class="chain">' + esc(s.chain.name) + '</div><div class="branch">' + esc(s.branch) + '</div>' +
         (s.stale ? '<span class="miss" title="לא התקבל עדכון חדש מהרשת, מוצגים נתונים קודמים' + staleWhen(s, false) + '">נתונים ישנים' + staleWhen(s, true) + '</span>' : oldFile(s)) + '</th>';
@@ -972,7 +975,7 @@ tr.sub td { background: var(--bg); }
       var prices = stores.map(function (s) { return getPrice(pid, s); });
       var min = null;
       prices.forEach(function (pr) { if (pr != null && (min == null || pr < min)) min = pr; });
-      var p = productById(pid);
+      var p = productById(pid), qq = p.w ? 1 : q;
       var h = '<tr class="' + (g ? 'grp' : '') + (asSub ? ' sub' : '') + (off ? ' off' : '') + '"><td class="prod"><div class="pname">' + (asSub ? '' : (mv || '') + cbox(pid)) +
         '<span class="n">' + esc(p.name) + (p.w ? '<small class="wt">לפי משקל</small>' : '') + (eanOf(pid) ? '<small class="bc">' + eanOf(pid) + '</small>' : '') + '</span>' +
         '<span class="acts">' +
@@ -991,13 +994,13 @@ tr.sub td { background: var(--bg); }
           } else {
             attr += ' title="לחיצה בוחרת את הגרסה הזו לחנות הזו"';
             cls += ' alt';
-            if (c && pr - c.price >= 0.005) extra = '<span class="dx" dir="ltr" title="כמה יקר יותר מהמוצר הזול בהשוואה, באותה חנות">+' + fmt((pr - c.price) * q) + '</span>';
+            if (c && pr - c.price >= 0.005) extra = '<span class="dx" dir="ltr" title="כמה יקר יותר מהמוצר הזול בהשוואה, באותה חנות">+' + fmt((pr - c.price) * qq) + '</span>';
           }
         } else {
           if (pr === min) cls += ' best';
-          else if (i === 0 && pr - min >= 0.005) extra = '<span class="dx" dir="ltr" title="כמה יקר יותר מהמחיר הזול ביותר בשורה, בחנות אחרת">+' + fmt((pr - min) * q) + '</span>';
+          else if (i === 0 && pr - min >= 0.005) extra = '<span class="dx" dir="ltr" title="כמה יקר יותר מהמחיר הזול ביותר בשורה, בחנות אחרת">+' + fmt((pr - min) * qq) + '</span>';
         }
-        h += '<td class="' + cls + '"' + attr + '>' + fmt(pr * q) + (q !== 1 && !asSub ? '<span class="each">' + fmt(pr) + ' ליח׳</span>' : (q !== 1 ? '<span class="each">' + fmt(pr) + ' ליח׳</span>' : '')) + extra + '</td>';
+        h += '<td class="' + cls + '"' + attr + '>' + fmt(pr * qq) + (qq !== 1 ? '<span class="each">' + fmt(pr) + ' ליח׳</span>' : '') + extra + '</td>';
       });
       return h + '</tr>';
     }
@@ -1023,7 +1026,7 @@ tr.sub td { background: var(--bg); }
       var open = !!expanded[u.group];
       if (open) anyOpen = true;
       var ups = stores.map(function (s) { return unitPrice(u, s); });
-      var prices = ups.map(function (x) { return x.price; });
+      var prices = ups.map(function (x) { return x.price == null ? null : x.price * qm(u, x.id); });
       var min = null;
       prices.forEach(function (pr) { if (pr != null && (min == null || pr < min)) min = pr; });
       var p0 = productById(u.ids[0]);
@@ -1038,10 +1041,10 @@ tr.sub td { background: var(--bg); }
         if (pr == null) { body += '<td class="na">אין במלאי</td>'; return; }
         var cls = 'price', extra = '';
         if (pr === min) cls += ' best';
-        else if (i === 0 && pr - min >= 0.005) extra = '<span class="dx" dir="ltr" title="כמה יקר יותר מהמחיר הזול ביותר בשורה, בחנות אחרת">+' + fmt((pr - min) * u.q) + '</span>';
+        else if (i === 0 && pr - min >= 0.005) extra = '<span class="dx" dir="ltr" title="כמה יקר יותר מהמחיר הזול ביותר בשורה, בחנות אחרת">+' + fmt(pr - min) + '</span>';
         var who = productById(ups[i].id);
         var desc = who ? '<span class="orig" title="' + esc(who.name) + '">' + esc(who.name) + (ups[i].pinned ? ' · ידני' : '') + '</span>' : '';
-        body += '<td class="' + cls + '">' + fmt(pr * u.q) + (u.q !== 1 ? '<span class="each">' + fmt(pr) + ' ליח׳</span>' : '') + extra + desc + '</td>';
+        body += '<td class="' + cls + '">' + fmt(pr) + (u.q !== 1 && who && !who.w ? '<span class="each">' + fmt(ups[i].price) + ' ליח׳</span>' : '') + extra + desc + '</td>';
       });
       body += '</tr>';
       if (open) {
@@ -1112,8 +1115,8 @@ tr.sub td { background: var(--bg); }
     units.forEach(function (u) {
       if (u.head || u.off) return;
       var m = null;
-      stores.forEach(function (s) { var up = unitPrice(u, s); if (up.price != null && (m == null || up.price < m)) m = up.price; });
-      if (m == null) splitOk = false; else split += m * u.q;
+      stores.forEach(function (s) { var up = unitPrice(u, s); if (up.price != null) { var c = up.price * qm(u, up.id); if (m == null || c < m) m = c; } });
+      if (m == null) splitOk = false; else split += m;
     });
 
     /* stores with missing items that may still be cheaper than the cheapest complete basket (or, without a complete basket, the best guesses) */
@@ -1503,6 +1506,8 @@ tr.sub td { background: var(--bg); }
     persist(); render();
   });
   host.addEventListener('click', function (e) {
+    var qr = e.target.closest('[data-qtyreset]');
+    if (qr && !qr.disabled) { state.qty = {}; persist(); render(); return; }
     var ab = e.target.closest('[data-alloff],[data-allon]');
     if (!ab || ab.disabled) return;
     if (ab.hasAttribute('data-alloff')) lastUnits.forEach(function (u) { if (!u.head) state.off[u.tok] = 1; });
@@ -1582,7 +1587,7 @@ tr.sub td { background: var(--bg); }
     d.rows.forEach(function (r, i) {
       if (r.head) { h += '<tr class="hd"><td colspan="' + (withPrices ? 4 : 3) + '">' + esc(r.n) + '</td></tr>'; return; }
       h += '<tr' + (forFile ? ' class="it" data-i="' + i + '"' : '') + '><td class="c"><span class="box"></span></td><td>' + esc(r.n) + (r.w ? ' <small>(לפי משקל)</small>' : '') + '</td><td class="q">' + r.q + '</td>' +
-        (withPrices ? '<td class="n">' + (r.price == null ? '<small>אין במלאי</small>' : fmt(r.price) + (r.q !== 1 ? '<br><small>' + fmt(r.unit) + ' ליח׳</small>' : '')) + '</td>' : '') + '</tr>';
+        (withPrices ? '<td class="n">' + (r.price == null ? '<small>אין במלאי</small>' : fmt(r.price) + (r.q !== 1 && !r.w ? '<br><small>' + fmt(r.unit) + ' ליח׳</small>' : '')) + '</td>' : '') + '</tr>';
     });
     h += '</tbody>' + (withPrices ? '<tfoot><tr><td></td><td colspan="2">סה״כ' + (d.missing ? ' (חסרים ' + d.missing + ' פריטים בחנות זו)' : '') + '</td><td class="n">' + fmt(d.sum) + '</td></tr></tfoot>' : '') + '</table>' +
       '<p class="pfoot">המחירים מבוססים על קבצי שקיפות מחירים, עשויים להשתנות בסניף.</p></div>';
