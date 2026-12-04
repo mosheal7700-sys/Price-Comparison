@@ -170,6 +170,9 @@ tfoot td.best { background: var(--accent); color: var(--accent-fg); }
 .fail code { direction: ltr; unicode-bidi: embed; background: var(--bg); border-radius: 4px; padding: 0 4px; font-size: 13px; }
 .fail .chainlist { font-size: 13px; color: var(--muted); }
 .fail .btn { align-self: flex-start; }
+.results li.inb .from { color: var(--accent); font-weight: 600; }
+tr.flash td { animation: flashrow 2.5s ease-out; }
+@keyframes flashrow { 0%, 60% { background: var(--warn-bg); } }
 .results li.bar { position: sticky; top: 0; z-index: 1; justify-content: center; background: var(--accent); color: var(--accent-fg); font-weight: 600; }
 .results li.bar:hover { background: var(--accent); color: var(--accent-fg); }
 .results li { justify-content: flex-start; }
@@ -967,7 +970,7 @@ tr.sub td { background: var(--bg); }
       var min = null;
       prices.forEach(function (pr) { if (pr != null && (min == null || pr < min)) min = pr; });
       var p = productById(pid), qq = cnt ? 1 : q;
-      var h = '<tr class="' + (g ? 'grp' : '') + (asSub ? ' sub' : '') + (off ? ' off' : '') + '"><td class="prod"><div class="pname">' + (asSub ? '' : (mv || '') + cbox(pid)) +
+      var h = '<tr data-row="' + esc(pid) + '" class="' + (g ? 'grp' : '') + (asSub ? ' sub' : '') + (off ? ' off' : '') + '"><td class="prod"><div class="pname">' + (asSub ? '' : (mv || '') + cbox(pid)) +
         '<span class="n">' + esc(p.name) + (p.w ? '<small class="wt">לפי משקל</small>' : '') + (eanOf(pid) ? '<small class="bc">' + eanOf(pid) + '</small>' : '') + '</span>' +
         '<span class="acts">' +
         (g ? '<button class="keep" type="button" data-keep="' + esc(pid) + '" title="להשאיר רק את המוצר הזה ולהסיר את שאר המוצרים בהשוואה">השאר</button>' : '') +
@@ -1022,7 +1025,7 @@ tr.sub td { background: var(--bg); }
       prices.forEach(function (pr) { if (pr != null && (min == null || pr < min)) min = pr; });
       var p0 = productById(u.ids[0]);
       var anyW = u.ids.some(function (id) { return productById(id).w; });
-      body += '<tr class="grp gsum' + (u.off ? ' off' : '') + '"><td class="prod"><div class="pname">' + mvHtml(ui) + cbox('g:' + u.group) +
+      body += '<tr data-grow="' + esc(u.group) + '" class="grp gsum' + (u.off ? ' off' : '') + '"><td class="prod"><div class="pname">' + mvHtml(ui) + cbox('g:' + u.group) +
         '<span class="n"><textarea class="gin" rows="1" data-gt="' + esc(u.group) + '" maxlength="80" aria-label="שם השורה המאוחדת" title="לחיצה לעריכת שם השורה">' + esc(state.gt[u.group] || p0.name) + '</textarea><small class="gcount">' + u.ids.length + ' גרסאות' + (anyW ? ' · לפי משקל' : '') + '</small></span>' +
         '<span class="acts">' +
         '<button class="keep" type="button" data-toggle="' + esc(u.group) + '" aria-expanded="' + open + '" title="הצג או הסתר את הגרסאות ובחר אחת להשאיר">' + (open ? 'הסתר' : 'הצג') + '</button>' +
@@ -1197,7 +1200,14 @@ tr.sub td { background: var(--bg); }
     var top = keepScroll ? results.scrollTop : 0;
     var html = '';
     if (sel.length) html += '<li class="bar" role="option" data-addsel="1">הוסף ' + sel.length + (sel.length === 1 ? ' מוצר' : ' מוצרים להשוואה') + '</li>';
-    var inb = already.length ? '<li class="none" role="option" aria-disabled="true">כבר בסל (' + already.length + '): ' + esc(already.slice(0, 3).map(function (p) { return p.name; }).join(' · ')) + (already.length > 3 ? '…' : '') + '. אם אינם מוצגים, בדוק קבוצה מכווצת או "הצג מוסתרות".</li>' : '';
+    var inb = '';
+    if (already.length) {
+      inb = '<li class="none" role="option" aria-disabled="true">כבר בסל (' + already.length + '). לחיצה על תוצאה מובילה אליה בטבלה:</li>';
+      already.slice(0, 8).forEach(function (p) {
+        inb += '<li role="option" class="inb" data-goto="' + esc(p.id) + '"><span class="nm">' + esc(p.name) + (eanOf(p.id) ? '<span class="size">' + eanOf(p.id) + '</span>' : '') + '</span><span class="from">עבור לשורה ›</span></li>';
+      });
+      if (already.length > 8) inb += '<li class="none" role="option" aria-disabled="true">ועוד ' + (already.length - 8) + '. צמצם את החיפוש.</li>';
+    }
     if (!shown.length) {
       html += '<li class="none" role="option" aria-disabled="true">לא נמצאו מוצרים תואמים</li>' + inb;
     } else {
@@ -1259,8 +1269,27 @@ tr.sub td { background: var(--bg); }
     }
     else if (e.key === 'Escape') { closeList(); }
   });
+  /* open whatever hides a product that is already in the basket (collapsed heading, merged row, hidden row), then scroll to it */
+  function gotoProduct(pid) {
+    var g = state.groups[pid], first = pid, h = null, i;
+    if (g) for (i = 0; i < state.basket.length; i++) if (state.groups[state.basket[i]] === g) { first = state.basket[i]; break; }
+    for (i = 0; i < state.basket.length; i++) { var id = state.basket[i]; if (isHead(id)) h = id; if (id === first) break; }
+    if (h && state.fold[h]) delete state.fold[h];
+    if (state.off[g ? 'g:' + g : pid] && state.hideOff) state.hideOff = false;
+    if (g) expanded[g] = true;
+    closeList(); persist(); render();
+    var el = null;
+    host.querySelectorAll('tr[data-row]').forEach(function (r) { if (r.getAttribute('data-row') === pid) el = r; });
+    if (!el && g) host.querySelectorAll('tr[data-grow]').forEach(function (r) { if (r.getAttribute('data-grow') === g) el = r; });
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('flash');
+    setTimeout(function () { el.classList.remove('flash'); }, 2500);
+  }
   results.addEventListener('mousedown', function (e) {
     if (e.target.closest('li[data-addsel]')) { e.preventDefault(); addProducts(sel.slice()); return; }
+    var gl = e.target.closest('li[data-goto]');
+    if (gl) { e.preventDefault(); gotoProduct(gl.getAttribute('data-goto')); return; }
     var li = e.target.closest('li[data-add]');
     if (!li) return;
     e.preventDefault();
