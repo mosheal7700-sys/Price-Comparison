@@ -171,6 +171,7 @@ tfoot td.best { background: var(--accent); color: var(--accent-fg); }
 .fail .chainlist { font-size: 13px; color: var(--muted); }
 .fail .btn { align-self: flex-start; }
 .results li.inb .from { color: var(--accent); font-weight: 600; }
+tr[data-rtok] td.price, tr[data-rtok] td.na { cursor: pointer; }
 tr.flash td { animation: flashrow 2.5s ease-out; }
 @keyframes flashrow { 0%, 60% { background: var(--warn-bg); } }
 .results li.bar { position: sticky; top: 0; z-index: 1; justify-content: center; background: var(--accent); color: var(--accent-fg); font-weight: 600; }
@@ -970,7 +971,7 @@ tr.sub td { background: var(--bg); }
       var min = null;
       prices.forEach(function (pr) { if (pr != null && (min == null || pr < min)) min = pr; });
       var p = productById(pid), qq = cnt ? 1 : q;
-      var h = '<tr data-row="' + esc(pid) + '" class="' + (g ? 'grp' : '') + (asSub ? ' sub' : '') + (off ? ' off' : '') + '"><td class="prod"><div class="pname">' + (asSub ? '' : (mv || '') + cbox(pid)) +
+      var h = '<tr data-row="' + esc(pid) + '" data-rtok="' + esc(asSub ? 'g:' + g : pid) + '" class="' + (g ? 'grp' : '') + (asSub ? ' sub' : '') + (off ? ' off' : '') + '"><td class="prod"><div class="pname">' + (asSub ? '' : (mv || '') + cbox(pid)) +
         '<span class="n">' + esc(p.name) + (p.w ? '<small class="wt">לפי משקל</small>' : '') + (eanOf(pid) ? '<small class="bc">' + eanOf(pid) + '</small>' : '') + '</span>' +
         '<span class="acts">' +
         (g ? '<button class="keep" type="button" data-keep="' + esc(pid) + '" title="להשאיר רק את המוצר הזה ולהסיר את שאר המוצרים בהשוואה">השאר</button>' : '') +
@@ -1025,7 +1026,7 @@ tr.sub td { background: var(--bg); }
       prices.forEach(function (pr) { if (pr != null && (min == null || pr < min)) min = pr; });
       var p0 = productById(u.ids[0]);
       var anyW = u.ids.some(function (id) { return productById(id).w; });
-      body += '<tr data-grow="' + esc(u.group) + '" class="grp gsum' + (u.off ? ' off' : '') + '"><td class="prod"><div class="pname">' + mvHtml(ui) + cbox('g:' + u.group) +
+      body += '<tr data-grow="' + esc(u.group) + '" data-rtok="' + esc('g:' + u.group) + '" class="grp gsum' + (u.off ? ' off' : '') + '"><td class="prod"><div class="pname">' + mvHtml(ui) + cbox('g:' + u.group) +
         '<span class="n"><textarea class="gin" rows="1" data-gt="' + esc(u.group) + '" maxlength="80" aria-label="שם השורה המאוחדת" title="לחיצה לעריכת שם השורה">' + esc(state.gt[u.group] || p0.name) + '</textarea><small class="gcount">' + u.ids.length + ' גרסאות' + (anyW ? ' · לפי משקל' : '') + '</small></span>' +
         '<span class="acts">' +
         '<button class="keep" type="button" data-toggle="' + esc(u.group) + '" aria-expanded="' + open + '" title="הצג או הסתר את הגרסאות ובחר אחת להשאיר">' + (open ? 'הסתר' : 'הצג') + '</button>' +
@@ -1523,6 +1524,18 @@ tr.sub td { background: var(--bg); }
     var t = el.getAttribute('data-q'), n = cleanQty(el.value);
     if ((state.qty[t] || 1) === n) return;   // already applied (also stops a re-render while the table is being rebuilt)
     if (n === 1) delete state.qty[t]; else state.qty[t] = n;
+    persist(); render();
+  });
+  /* click on a row (its prices or name text) hides it from the summary, or brings it back. Anything editable or clickable inside the row
+     (title field, quantity, buttons, ticks, links) keeps its own behaviour, and so does selecting text or ticking rows for merging. */
+  host.addEventListener('click', function (e) {
+    var tr = e.target.closest('tr[data-rtok]');
+    if (!tr || mergeSel.length) return;
+    if (e.target.closest('input, textarea, select, button, a, label, td.qty, .mv, .cbox')) return;
+    var sl = window.getSelection && window.getSelection();
+    if (sl && String(sl).length) return;
+    var tk = tr.getAttribute('data-rtok');
+    if (state.off[tk]) delete state.off[tk]; else state.off[tk] = 1;
     persist(); render();
   });
   host.addEventListener('click', function (e) {
