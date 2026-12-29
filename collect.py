@@ -25,6 +25,7 @@ import re
 import sys
 import time
 import threading
+import urllib.error
 import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -94,11 +95,20 @@ def fetch_prev(base: str | None, name: str):
     """Previously published JSON from the live site, or None."""
     if not base:
         return None
-    try:
-        with urllib.request.urlopen(f"{base.rstrip('/')}/{name}", timeout=30) as resp:
-            return json.load(resp)
-    except Exception:
-        return None
+    # one slow answer must not lose the carried-over (stale) columns for good, so ask a few times;
+    # a missing file (404) is a real answer and is not retried
+    for i in range(3):
+        try:
+            with urllib.request.urlopen(f"{base.rstrip('/')}/{name}", timeout=30) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            log(f"[prev] {name}: HTTP {exc.code}" + (", retrying" if i < 2 else ", giving up"))
+        except Exception as exc:
+            log(f"[prev] {name}: {str(exc)[:80]}" + (", retrying" if i < 2 else ", giving up"))
+        time.sleep(3 * (i + 1))
+    return None
 
 
 def chain_name(slug: str, infos: dict) -> str:
@@ -837,7 +847,10 @@ def main() -> int:
     prev_index = fetch_prev(args.prev_base, "index.json")
     if isinstance(prev_index, dict) and isinstance(prev_index.get("history"), list):
         hist = [h for h in prev_index["history"] if isinstance(h, dict) and h.get("t") != now][-79:]
-    hist.append({"t": now, "e": os.environ.get("GITHUB_EVENT_NAME", ""), "c": {slug: [status[slug].get("branches_ok", 0), status[slug].get("branches_failed", 0)] for slug in chains_cfg}})
+    # per chain: [files ok, files failed, 1 = the branch list itself could not be read]; "x" keeps the reason for chains that got nothing
+    hist.append({"t": now, "e": os.environ.get("GITHUB_EVENT_NAME", ""),
+                 "c": {slug: [status[slug].get("branches_ok", 0), status[slug].get("branches_failed", 0), 0 if slug in store_lists else 1] for slug in chains_cfg},
+                 "x": {slug: str(status[slug].get("error"))[:110] for slug in chains_cfg if not status[slug].get("ok") and status[slug].get("error")}})
     index = {"generated_at": now, "cities": index_cities, "chains": status, "history": hist}
     (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"done: {len(index_cities)} cities written to {out}")
