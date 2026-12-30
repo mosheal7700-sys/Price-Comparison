@@ -70,7 +70,7 @@
         var ok = v[0] | 0, bad = v[1] | 0, why = (h.x || {})[k] ? ' title="' + esc(h.x[k]) + '"' : '';
         if (!ok) {
           /* v[2] = 1: the chain's branch list could not be read at all; otherwise its price files failed, or no branch matched any city */
-          var label = v[2] ? '✗ רשימת סניפים' : (bad ? '✗ <span class="err">(' + bad + ')</span>' : '✗ אין סניף');
+          var label = v.length < 3 ? '✗' : (v[2] ? '✗ רשימת סניפים' : (bad ? '✗ <span class="err">(' + bad + ')</span>' : '✗ אין סניף'));   // older runs did not record the stage
           html += '<td class="bad"' + why + '>' + label + '</td>';
         }
         else html += '<td class="ok">' + ok + (bad ? ' <span class="warn">/ ' + bad + '</span>' : '') + '</td>';

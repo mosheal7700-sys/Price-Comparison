@@ -355,7 +355,27 @@ def main() -> int:
             ref, age = fetch_fresh(ad, ilp.FileType.STORES, None, max_age_h * 2, age_tries, age_wait)
             if age is not None and age > max_age_h * 2:
                 log(f"[fresh] {slug}: branch list file is {age:.0f}h old even after {age_tries} tries")
-            return slug, ilp.parse(retry(lambda: ad.download(ref))).stores, None
+            try:
+                return slug, ilp.parse(retry(lambda: ad.download(ref))).stores, None
+            except Exception as exc:
+                # the newest branch-list file can be empty or cut off (osher-ad: "no valid XML"); the branch list hardly ever
+                # changes, so the next newest files of the same chain are tried before giving up
+                first_err = str(exc)[:120]
+                tried = 0
+                for older in ad.iter_files(file_type=ilp.FileType.STORES):
+                    if older.name == ref.name:
+                        continue
+                    tried += 1
+                    if tried > 6:
+                        break
+                    try:
+                        sts = ilp.parse(retry(lambda: ad.download(older)), ).stores
+                    except Exception:
+                        continue
+                    if sts:
+                        log(f"[stores] {slug}: newest branch list ({ref.name}) unreadable ({first_err}); used the older file {older.name}")
+                        return slug, sts, None
+                raise
         except Exception as exc:
             return slug, None, str(exc)[:200]
 
