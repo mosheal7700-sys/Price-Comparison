@@ -8,13 +8,13 @@
   :root { --bg: #f6f7f5; --fg: #1d2a24; --muted: #5d6b64; --line: #d8dfda; --ok: #1f7a4d; --bad: #b3261e; --warn: #8a5a00; --surface: #fff; }
   @media (prefers-color-scheme: dark) { :root { --bg: #151b18; --fg: #e8eeea; --muted: #9aa8a0; --line: #2c3631; --ok: #5cc08a; --bad: #ff8a80; --warn: #e0b04a; --surface: #1d2622; } }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, "Segoe UI", Arial, sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 40px; }
+  main { max-width: min(1500px, 100%); margin: 0 auto; padding: 20px 16px 40px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
   p { color: var(--muted); margin: 4px 0 14px; }
   a { color: inherit; }
   .wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
   table { border-collapse: collapse; width: 100%; min-width: 560px; }
-  th, td { padding: 8px 10px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th, td { padding: 8px 6px; font-size: 14px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
   th { font-weight: 700; background: var(--surface); position: sticky; top: 0; }
   th:first-child, td:first-child { text-align: right; }
   tr:last-child td { border-bottom: 0; }
@@ -33,7 +33,7 @@
   <p id="sub">טוען…</p>
   <div id="why" class="why" hidden></div>
   <div class="wrap"><table id="t"></table></div>
-  <p>בכל תא: מספר קבצי המחירים שהורדו בהצלחה, ואחריהם (באדום) מספר אלה שנכשלו. התא "✗ רשימת סניפים" פירושו שאת רשימת הסניפים של הרשת לא ניתן היה לקרוא באותה הפעלה. "✗ (מספר)" פירושו שקבצי המחירים נכשלו. "✗ אין סניף" פירושו שלא נמצא סניף של הרשת באף עיר. בכל מקרה כזה הנתונים באתר נשארים מההפעלה הקודמת (מסומנים "נתונים ישנים"). מעבר עם העכבר על התא מציג את הודעת השגיאה של הפורטל. השעה היא שעת תחילת האיסוף בהפעלה. "סוג הפעלה": מתוזמנת, ידנית או העלאת קבצים (הפעלות ישנות שנרשמו לפני שנוסף העמודה מסומנות —). "שעות מהמתוזמנת הקודמת": הזמן מההפעלה המתוזמנת הקודמת עד השורה הזו (ירוק עד 3 שעות, כתום עד 5, אדום מעל זה). הפעלה מתוזמנת שדולגה כי האיסוף האחרון היה לפני פחות משעה וחצי-שעתיים לא נרשמת כאן. <a href="./">חזרה לאתר</a></p>
+  <p>בכל תא: מספר קבצי המחירים שהורדו בהצלחה, ואחריהם (באדום) מספר אלה שנכשלו. התא "✗ סניפים" פירושו שאת רשימת הסניפים של הרשת לא ניתן היה לקרוא באותה הפעלה. "✗ (מספר)" פירושו שקבצי המחירים נכשלו. "✗ אין סניף" פירושו שלא נמצא סניף של הרשת באף עיר. בכל מקרה כזה הנתונים באתר נשארים מההפעלה הקודמת (מסומנים "נתונים ישנים"). מעבר עם העכבר על התא מציג את הודעת השגיאה של הפורטל. השעה היא שעת תחילת האיסוף בהפעלה. "סוג הפעלה": מתוזמנת, ידנית או העלאת קבצים (הפעלות ישנות שנרשמו לפני שנוסף העמודה מסומנות —). "שעות מהמתוזמנת הקודמת": הזמן מההפעלה המתוזמנת הקודמת עד השורה הזו (ירוק עד 3 שעות, כתום עד 5, אדום מעל זה). הפעלה מתוזמנת שדולגה כי האיסוף האחרון היה לפני פחות משעה וחצי-שעתיים לא נרשמת כאן. <a href="./">חזרה לאתר</a></p>
 </main>
 <script>
 (function () {
@@ -70,7 +70,7 @@
         var ok = v[0] | 0, bad = v[1] | 0, why = (h.x || {})[k] ? ' title="' + esc(h.x[k]) + '"' : '';
         if (!ok) {
           /* v[2] = 1: the chain's branch list could not be read at all; otherwise its price files failed, or no branch matched any city */
-          var label = v.length < 3 ? '✗' : (v[2] ? '✗ רשימת סניפים' : (bad ? '✗ <span class="err">(' + bad + ')</span>' : '✗ אין סניף'));   // older runs did not record the stage
+          var label = v.length < 3 ? '✗' : (v[2] ? '✗ סניפים' : (bad ? '✗ <span class="err">(' + bad + ')</span>' : '✗ אין סניף'));   // older runs did not record the stage
           html += '<td class="bad"' + why + '>' + label + '</td>';
         }
         else html += '<td class="ok">' + ok + (bad ? ' <span class="warn">/ ' + bad + '</span>' : '') + '</td>';
